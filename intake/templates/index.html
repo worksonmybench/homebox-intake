@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Inventory intake</h1>
+<p class="sub">Scan a label, or type its number.</p>
+<form class="card" action="/go" method="get">
+  <label for="n">Label number</label>
+  <div class="row">
+    <input id="n" name="n" type="text" inputmode="numeric" pattern="\s*[BDSbds]?\d{1,6}\s*"
+           placeholder="017" required>
+    <button class="primary">Open</button>
+  </div>
+</form>
+<div class="row">
+  <a class="btn primary" href="/scan">Scan a label and shoot</a>
+</div>
+<div class="row">
+  <a class="btn" href="/place">Shoot a shelf or bench without a label</a>
+  <a class="btn" href="/item">Add one item without a label</a>
+</div>
+<h2>In progress</h2>
+{% if jobs %}
+<div class="card">
+  <ul class="plain">
+  {% for j in jobs %}
+    <li><a href="/l/{{ pad(j.number) }}">{{ j.location_name }}</a>
+      <span class="sub">— {{ {"shooting": "still shooting", "queued": "waiting to be read",
+        "processing": "being read", "review": "ready to review", "failed": "failed"}[j.status] }}</span></li>
+  {% endfor %}
+  </ul>
+</div>
+{% else %}
+<p class="sub">Nothing waiting.</p>
+{% endif %}
+<h2>Labels</h2>
+<p class="sub"><a href="/labels.csv?from=1&to=60">labels.csv for B001–B060</a> (P-touch database printing; change <code>from</code>, <code>to</code> and <code>kind</code> in the URL).</p>
+{% endblock %}

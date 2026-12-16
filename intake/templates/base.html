@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Inventory{% endblock %}</title>
+<style>
+:root {
+  --bg: #f4f5f2; --card: #ffffff; --ink: #1c211d; --muted: #667069; --line: #d9ddd6;
+  --accent: #1f6f4a; --accent-ink: #ffffff; --warn-bg: #fff3d6; --warn-ink: #6b4a00;
+  --bad-bg: #fde4e1; --bad-ink: #8a1f14; --low: #fff8e6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141714; --card: #1e221f; --ink: #e8ece8; --muted: #9aa59d; --line: #343a35;
+    --accent: #4fb783; --accent-ink: #0c1a12; --warn-bg: #3a2f10; --warn-ink: #f2d68a;
+    --bad-bg: #3d1a16; --bad-ink: #f5b3aa; --low: #2c2714;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 16px 16px 96px; }
+h1 { font-size: 1.35rem; margin: 4px 0 2px; }
+h2 { font-size: 1rem; margin: 24px 0 8px; color: var(--muted); font-weight: 600; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+.tag { display: inline-block; font: 700 1.6rem/1 ui-monospace, Menlo, Consolas, monospace;
+  letter-spacing: .04em; }
+.sub { color: var(--muted); font-size: .92rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px; margin: 12px 0; }
+.note { border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
+.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.bad { background: var(--bad-bg); color: var(--bad-ink); }
+label { display: block; font-size: .9rem; color: var(--muted); margin: 12px 0 4px; }
+input[type=text], input[type=number], select, textarea {
+  width: 100%; font: inherit; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+textarea { min-height: 2.6em; resize: vertical; font-size: .9rem; }
+button, .btn { display: inline-flex; align-items: center; justify-content: center;
+  min-height: 48px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); font: inherit; font-weight: 600;
+  text-decoration: none; cursor: pointer; white-space: nowrap; }
+button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink);
+  border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.quiet { min-height: 40px; font-weight: 500; color: var(--muted); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.row > * { flex: 1 1 140px; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card);
+  border-top: 1px solid var(--line); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+.bar > div { max-width: 640px; margin: 0 auto; display: flex; gap: 10px; }
+.bar button { flex: 1; }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.thumb { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden;
+  background: var(--line); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb progress { position: absolute; left: 6px; right: 6px; bottom: 6px; width: auto; }
+.thumb button { position: absolute; top: 4px; right: 4px; min-height: 32px; width: 32px;
+  padding: 0; border-radius: 16px; }
+.thumb.failed { outline: 2px solid var(--bad-ink); }
+.photos img { width: 100%; border-radius: 10px; display: block; margin-bottom: 8px; }
+.item { display: grid; grid-template-columns: 28px 1fr 72px; gap: 8px; align-items: start;
+  padding: 10px; border-bottom: 1px solid var(--line); }
+.item:last-child { border-bottom: 0; }
+.item.low { background: var(--low); }
+.item input[type=checkbox] { width: 24px; height: 24px; margin-top: 10px; }
+.item textarea { grid-column: 2 / 4; }
+.item .flag { grid-column: 2 / 4; font-size: .82rem; color: var(--warn-ink); }
+.item .crop { grid-column: 2 / 4; max-width: 100%; max-height: 180px; border-radius: 8px;
+  display: block; }
+.item .acts { grid-column: 2 / 4; display: flex; gap: 10px; align-items: center; font-size: .82rem; }
+.item .mini { border: 1px solid var(--line, #ccc); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.item .st { color: var(--warn-ink); }
+.item.busy { opacity: .6; }
+.items { padding: 0; overflow: hidden; }
+ul.plain { margin: 6px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>

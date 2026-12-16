@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Reading {{ job.location_name }}{% endblock %}
+{% block body %}
+<h1>{{ job.location_name }}</h1>
+<div class="card">
+  <p><strong>Reading {{ photos|length }} photo{{ "s" if photos|length != 1 }}…</strong></p>
+  <p class="sub">Usually under a minute. This page moves on by itself; you can also leave and
+    scan the label again later.</p>
+</div>
+<div class="thumbs">
+  {% for p in photos %}<div class="thumb"><img src="/photos/{{ p.id }}" alt=""></div>{% endfor %}
+</div>
+<noscript><meta http-equiv="refresh" content="4"></noscript>
+<script>
+setInterval(async () => {
+  try {
+    const s = (await (await fetch('/l/{{ nnn }}/status')).json()).status;
+    if (s !== 'queued' && s !== 'processing') location.reload();
+  } catch (e) {}
+}, 2000);
+</script>
+{% endblock %}

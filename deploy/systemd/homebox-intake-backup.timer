@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily homebox-intake backup
+
+[Timer]
+OnCalendar=*-*-* 03:50:00 UTC
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,28 @@
+# Homebox, the system of record. Lives at ~/homebox on the Docker host.
+services:
+  homebox:
+    # Pinned: Homebox has had several high-severity CVEs. Bump on purpose, after a backup.
+    image: ghcr.io/sysadminsmedia/homebox:0.27.1
+    container_name: homebox
+    restart: unless-stopped
+    environment:
+      HBOX_WEB_MAX_UPLOAD_SIZE: "50"                       # MB; an nginx proxy needs client_max_body_size 50m too
+      HBOX_OPTIONS_ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-false}"
+      HBOX_AUTH_API_KEY_PEPPER: "${HBOX_AUTH_API_KEY_PEPPER:?set it in .env}"
+      HBOX_OPTIONS_CHECK_GITHUB_RELEASE: "false"           # Diun watches the tag instead
+      TZ: "${TZ:-UTC}"
+    # No `security_opt: no-new-privileges`: snap Docker breaks with it.
+    ports:
+      - "7745:7745"
+    volumes:
+      - homebox-data:/data    # homebox.db (SQLite) and the attachment files
+    networks: [homebox]
+
+networks:
+  homebox:
+    # Fixed bridge name so homebox-firewall.sh can match it.
+    driver_opts:
+      com.docker.network.bridge.name: br-homebox
+
+volumes:
+  homebox-data:

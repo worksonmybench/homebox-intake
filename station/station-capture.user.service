@@ -1,0 +1,13 @@
+[Unit]
+Description=Photo station capture service (homebox-intake)
+After=network-online.target
+
+[Service]
+# User unit: no sudo needed. Install per station/README.md ("Without sudo").
+EnvironmentFile=-%h/.config/station-capture.env
+ExecStart=/usr/bin/python3 %h/station/capture_server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

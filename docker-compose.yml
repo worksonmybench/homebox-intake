@@ -1,0 +1,29 @@
+# homebox-intake on the Docker host. Homebox itself is a separate project: deploy/homebox/.
+services:
+  intake:
+    build: {context: ., target: runtime}
+    image: homebox-intake:latest
+    container_name: homebox-intake
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    read_only: true
+    tmpfs: [/tmp]          # large uploads spool here before they are stored
+    cap_drop: [ALL]
+    # No `no-new-privileges`: under snap Docker it makes every exec in the container fail.
+    mem_limit: 1g
+    pids_limit: 200
+    ports:
+      - "8095:8000"        # the reverse proxy forwards inv.example.test here
+    volumes:
+      - intake-data:/data  # intake.db and the photo store
+    networks: [intake]
+
+networks:
+  intake:
+    # Fixed bridge name so deploy/homebox/homebox-firewall.sh can match it.
+    driver_opts:
+      com.docker.network.bridge.name: br-intake
+
+volumes:
+  intake-data:

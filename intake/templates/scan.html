@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Scan a label{% endblock %}
+{% block body %}
+<h1>Scan a label</h1>
+<p class="sub">Point the camera at a label's QR code. Its container opens with the camera
+  ready to shoot.</p>
+<div class="note warn" id="why" hidden>The camera only works on this page at the secure
+  (https) address. Scan the label with the phone's own camera instead, or type its number on
+  the <a href="/">home page</a>.</div>
+<div class="row">
+  <button class="primary" id="start" type="button">Scan</button>
+  <a class="btn" href="/">Home</a>
+</div>
+<script src="/static/jsQR.js"></script>
+<script src="/static/camera.js"></script>
+<script>
+function scan() {
+  Camera.open({title: 'Point at a label', onCode: (text, say) => {
+    const m = /\/l\/(\d{1,6})(?:$|[\/?#])/.exec(text);
+    if (!m) { say('That code is not an inventory label.'); return false; }
+    say('Label ' + m[1] + '…');
+    location.href = '/l/' + m[1] + '?cam=1';
+    return true;
+  }});
+}
+if (Camera.can) { document.getElementById('start').onclick = scan; scan(); }
+else { document.getElementById('why').hidden = false; document.getElementById('start').disabled = true; }
+</script>
+{% endblock %}

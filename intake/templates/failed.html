@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Problem with {{ job.location_name }}{% endblock %}
+{% block body %}
+<h1>{{ job.location_name }}</h1>
+<div class="note bad">Reading the photos failed: {{ job.error }}</div>
+<p class="sub">The {{ photos|length }} photo{{ "s are" if photos|length != 1 else " is" }} still saved.</p>
+<div class="row">
+  <form action="/l/{{ nnn }}/retry" method="post" style="display:flex"><button class="primary" style="flex:1">Try again</button></form>
+  <form action="/l/{{ nnn }}/reshoot" method="post" style="display:flex"><button style="flex:1">Change photos</button></form>
+</div>
+<form action="/l/{{ nnn }}/discard" method="post" style="margin-top:12px"
+      onsubmit="return confirm('Throw away this shoot?')">
+  <button class="quiet">Discard this shoot</button></form>
+{% endblock %}

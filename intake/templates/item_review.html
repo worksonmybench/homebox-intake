@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Review item{% endblock %}
+{% block body %}
+<h1>{{ where.name }}</h1>
+<p class="sub">One item, to be added under {{ where.display_path }}. Fix anything wrong, then
+  add it. The first photo becomes its picture in Homebox.</p>
+
+<div class="photos">
+  {% for n in photos %}<img src="/item/{{ token }}/photo/{{ n }}" alt="Photo {{ n + 1 }}" loading="lazy">{% endfor %}
+</div>
+
+<form action="/item/{{ token }}/create" method="post">
+  <div class="card items">
+    <div class="item {{ 'low' if item.confidence < low }}" style="grid-template-columns: 1fr 72px">
+      <input type="text" name="name" value="{{ item.name }}" maxlength="255" required aria-label="Name">
+      <input type="number" name="qty" value="{{ item.qty }}" min="1" inputmode="numeric" aria-label="Quantity">
+      <textarea name="desc" maxlength="1000" aria-label="Notes" placeholder="Notes"
+                style="grid-column: 1 / 3" rows="6">{{ description }}</textarea>
+      {% if item.confidence < low %}<div class="flag" style="grid-column: 1 / 3">Not sure about this one — check it.</div>{% endif %}
+    </div>
+  </div>
+  <div class="bar"><div><button class="primary">Add to Homebox</button></div></div>
+</form>
+
+<div class="row" style="margin-top:20px">
+  <form action="/item/{{ token }}/discard" method="post" style="display:flex;flex:1"
+        onsubmit="return confirm('Throw this away?')"><button class="quiet" style="flex:1">Discard</button></form>
+</div>
+{% endblock %}

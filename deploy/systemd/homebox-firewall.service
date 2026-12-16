@@ -1,0 +1,12 @@
+[Unit]
+Description=Let only the reverse proxy and intake reach the Homebox container
+After=snap.docker.dockerd.service docker.service
+Wants=snap.docker.dockerd.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/homebox-intake/deploy/homebox/homebox-firewall.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

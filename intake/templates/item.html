@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Add one item{% endblock %}
+{% block body %}
+<h1>Add one item</h1>
+<p class="sub">For something that won't live in a labelled box, like a bench power supply.
+  Take a photo of the whole thing first, then a close-up of its label or model plate.
+  The first photo becomes its picture in Homebox.</p>
+
+<form class="card" id="f" action="/item" method="post" enctype="multipart/form-data">
+  <label for="where">Where it lives</label>
+  <select id="where" name="location_id" required>
+    <option value="">Choose a location…</option>
+    {% for l in locations %}<option value="{{ l.id }}">{{ l.display_path }}</option>{% endfor %}
+  </select>
+  <div class="row" style="margin-top:12px">
+    <label class="btn primary" for="cam">Take photo</label>
+    <label class="btn" for="pick">From gallery</label>
+  </div>
+  <input id="cam" type="file" accept="image/*" capture="environment" hidden>
+  <input id="pick" type="file" accept="image/*" multiple hidden>
+  <input id="files" name="files" type="file" multiple hidden>
+  <div class="thumbs" id="thumbs"></div>
+  <div id="msg"></div>
+  <div class="bar"><div><button class="primary" id="read" disabled>Read it</button></div></div>
+</form>
+
+<script>
+// Photos are gathered here and sent together, because the camera input holds one at a time.
+const held = new DataTransfer(), files = document.getElementById('files');
+const thumbs = document.getElementById('thumbs'), read = document.getElementById('read');
+const where = document.getElementById('where'), msg = document.getElementById('msg');
+const maxBytes = {{ max_mb }} * 1024 * 1024;
+try { where.value = localStorage.getItem('itemWhere') || ''; } catch (e) {}
+function refresh() {
+  files.files = held.files;
+  read.disabled = held.files.length === 0 || !where.value;
+  thumbs.replaceChildren(...[...held.files].map((f, i) => {
+    const tile = document.createElement('div'); tile.className = 'thumb';
+    const img = document.createElement('img'); img.src = URL.createObjectURL(f); img.alt = '';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'rm';
+    b.textContent = '✕'; b.setAttribute('aria-label', 'Remove photo');
+    b.addEventListener('click', () => { held.items.remove(i); refresh(); });
+    tile.append(img, b); return tile;
+  }));
+}
+for (const id of ['cam', 'pick']) document.getElementById(id).addEventListener('change', e => {
+  msg.replaceChildren();
+  for (const f of e.target.files) {
+    if (f.size > maxBytes) {
+      const d = document.createElement('div'); d.className = 'note bad';
+      d.textContent = f.name + ' is over {{ max_mb }} MB.'; msg.replaceChildren(d);
+    } else if (held.files.length < 8) held.items.add(f);
+  }
+  e.target.value = ''; refresh();
+});
+where.addEventListener('change', () => {
+  try { localStorage.setItem('itemWhere', where.value); } catch (e) {}
+  refresh();
+});
+document.getElementById('f').addEventListener('submit', () => {
+  read.disabled = true; read.textContent = 'Reading the photos…';
+});
+refresh();
+</script>
+{% endblock %}

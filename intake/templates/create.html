@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}New label {{ nnn }}{% endblock %}
+{% block body %}
+<span class="tag">{{ nnn }}</span>
+<h1>This label isn't in Homebox yet</h1>
+<p class="sub">Create it, then shoot what's inside.</p>
+<form class="card" action="/l/{{ nnn }}/create" method="post">
+  <input type="hidden" name="cam" value="{{ cam }}">
+  <label>What is it?</label>
+  <div class="row">
+    {% for letter, word in kinds.items() %}
+    <label style="margin:0;color:inherit;font-size:1rem">
+      <input type="radio" name="kind" value="{{ letter }}" {{ "checked" if loop.first }}>
+      {{ word }} ({{ letter }}{{ nnn }})</label>
+    {% endfor %}
+  </div>
+  <label for="title">Name <span class="sub">(optional, can be changed in Homebox later)</span></label>
+  <input id="title" name="title" type="text" maxlength="200" placeholder="Riveting" autofocus>
+  <label for="parent">Where does it live?</label>
+  <select id="parent" name="parent">
+    <option value="">(top level)</option>
+    {% for loc in locations %}
+    <option value="{{ loc.id }}">{{ loc.display_path }}</option>
+    {% endfor %}
+  </select>
+  <p style="margin-top:16px"><button class="primary" style="width:100%">Create and shoot</button></p>
+</form>
+{% endblock %}

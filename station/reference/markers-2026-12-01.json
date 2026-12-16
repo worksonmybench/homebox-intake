@@ -1,0 +1,120 @@
+{
+ "taken": "2026-12-01",
+ "image": "empty-mat-2026-12-01.jpg",
+ "image_size": [
+  4056,
+  3040
+ ],
+ "dictionary": "DICT_6X6_250",
+ "marker_mm": 20,
+ "approx_px_per_mm": 4.907,
+ "markers": {
+  "100": {
+   "corners_px": [
+    [
+     94.89,
+     197.25
+    ],
+    [
+     95.13,
+     99.12
+    ],
+    [
+     195.49,
+     103.14
+    ],
+    [
+     195.65,
+     202.16
+    ]
+   ],
+   "centre_px": [
+    145.3,
+    150.4
+   ]
+  },
+  "101": {
+   "corners_px": [
+    [
+     3899.09,
+     166.15
+    ],
+    [
+     3998.0,
+     168.0
+    ],
+    [
+     3991.18,
+     266.31
+    ],
+    [
+     3893.0,
+     267.0
+    ]
+   ],
+   "centre_px": [
+    3945.3,
+    216.9
+   ]
+  },
+  "102": {
+   "corners_px": [
+    [
+     3880.77,
+     2819.54
+    ],
+    [
+     3787.27,
+     2816.97
+    ],
+    [
+     3789.0,
+     2719.0
+    ],
+    [
+     3883.51,
+     2722.52
+    ]
+   ],
+   "centre_px": [
+    3835.1,
+    2769.5
+   ]
+  },
+  "103": {
+   "corners_px": [
+    [
+     66.63,
+     2793.14
+    ],
+    [
+     165.88,
+     2791.71
+    ],
+    [
+     163.63,
+     2889.39
+    ],
+    [
+     66.1,
+     2890.63
+    ]
+   ],
+   "centre_px": [
+    115.6,
+    2841.2
+   ]
+  }
+ },
+ "camera": {
+  "AeEnable": false,
+  "AwbEnable": false,
+  "ExposureTime": 440000,
+  "AnalogueGain": 1.44,
+  "ColourGains": [
+   2.71,
+   1.79
+  ]
+ },
+ "note": "Pixel positions of the four markers in the reference shot. Not yet the layout file detect_items.py uses; regenerate with its --make-layout once it is ported."
+}

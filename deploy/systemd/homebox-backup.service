@@ -1,0 +1,12 @@
+[Unit]
+Description=Back up the homebox data volume to a backup host
+
+[Service]
+Type=oneshot
+Environment=PATH=/snap/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=TARGET=homebox
+Environment=VOLUME=homebox_homebox-data
+Environment=DB_FILE=homebox.db
+Environment=DEST=root@192.0.2.20:/srv/backups/homebox
+Environment=COMPOSE_FILE=/opt/homebox/docker-compose.yml
+ExecStart=/usr/local/bin/volume-backup.sh

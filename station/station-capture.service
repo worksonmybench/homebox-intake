@@ -1,0 +1,15 @@
+[Unit]
+Description=Photo station capture service (homebox-intake)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Adjust User and the path to where this repo's station/ folder is copied on the Pi.
+User=pi
+EnvironmentFile=-/etc/default/station-capture
+ExecStart=/usr/bin/python3 /opt/station/capture_server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

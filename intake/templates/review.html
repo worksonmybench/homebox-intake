@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Review {{ job.location_name }}{% endblock %}
+{% block body %}
+<h1>{{ job.location_name }}</h1>
+<p class="sub">Untick anything wrong, fix names, add what was missed, then approve. Each
+  item's cut-out becomes its picture in Homebox. Retype a name and its notes are rewritten
+  to match; tap Close-up to shoot a label the overhead photo couldn't read.</p>
+
+{% if error %}
+<div class="note bad">Writing to Homebox failed partway. Your edits are saved and nothing will
+  be written twice; approve again to finish.</div>
+{% endif %}
+{% if mismatch %}
+<div class="note warn">The label in the photos reads <strong>{{ seen }}</strong>, but you
+  scanned <strong>{{ nnn }}</strong>. Check this is the right container before approving.</div>
+{% endif %}
+{% if existing %}
+<div class="note warn">Already in Homebox here: {{ existing|length }}
+  item{{ "s" if existing|length != 1 }}. Approving adds the ticked rows to them.</div>
+{% endif %}
+
+<details class="photos" {{ "open" if photos|length == 1 }}>
+  <summary class="sub">{{ photos|length }} photo{{ "s" if photos|length != 1 }}</summary>
+  {% for p in photos %}<img src="/photos/{{ p.id }}" alt="Photo {{ loop.index }}" loading="lazy">{% endfor %}
+</details>
+
+<form action="/l/{{ nnn }}/approve" method="post" id="f">
+  <div class="card items" id="items">
+    {% for r in rows %}
+    {% set i = loop.index0 %}
+    {% set sent = r.written %}
+    <div class="item {{ 'low' if r.confidence < low }}">
+      <input type="checkbox" name="keep_{{ i }}" aria-label="Keep {{ r.name }}"
+             {{ "checked" if r.keep }} {{ "onclick='return false'" if sent }}>
+      <input type="text" name="name_{{ i }}" value="{{ r.name }}" maxlength="255" aria-label="Name">
+      <input type="number" name="qty_{{ i }}" value="{{ r.qty }}" min="1" inputmode="numeric" aria-label="Quantity">
+      <textarea name="desc_{{ i }}" maxlength="1000" aria-label="Notes" placeholder="Notes">{{ r.description }}</textarea>
+      {% if r.crop %}<img class="crop" loading="lazy" alt="Cut-out of {{ r.name }}"
+        src="/photos/{{ r.crop.photo_id }}/crop?box={{ r.crop.box|join(",") }}">{% endif %}
+      {% if not sent %}<div class="acts">
+        <label class="mini">Close-up<input type="file" accept="image/*" capture="environment" hidden></label>
+        <span class="st"></span>
+        <input type="hidden" name="closeups_{{ i }}" value="{{ (r.closeups or [])|join(",") }}">
+      </div>{% endif %}
+      {% if sent %}<div class="flag">Already written to Homebox.</div>
+      {% elif r.duplicate %}<div class="flag">An item with this name is already in this container.</div>
+      {% elif r.confidence < low %}<div class="flag">Not sure about this one — check it.</div>{% endif %}
+    </div>
+    {% endfor %}
+    {% for i in blank %}
+    <div class="item">
+      <input type="checkbox" name="keep_{{ i }}" class="auto" aria-label="Keep added item">
+      <input type="text" name="name_{{ i }}" maxlength="255" placeholder="Add an item" aria-label="Name">
+      <input type="number" name="qty_{{ i }}" value="1" min="1" inputmode="numeric" aria-label="Quantity">
+      <textarea name="desc_{{ i }}" maxlength="1000" aria-label="Notes" placeholder="Notes"></textarea>
+      <div class="acts">
+        <label class="mini">Close-up<input type="file" accept="image/*" capture="environment" hidden></label>
+        <span class="st"></span>
+        <input type="hidden" name="closeups_{{ i }}" value="">
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <input type="hidden" name="rows" id="rows" value="{{ rows|length + blank|length }}">
+  <button type="button" class="quiet" id="more">+ Another row</button>
+  <div class="bar"><div><button class="primary">Approve and write to Homebox</button></div></div>
+</form>
+
+<div class="row" style="margin-top:20px">
+  {% if not started %}
+  <form action="/l/{{ nnn }}/reshoot" method="post" style="display:flex"><button class="quiet" style="flex:1">Change photos</button></form>
+  {% endif %}
+  <form action="/l/{{ nnn }}/discard" method="post" style="display:flex"
+        onsubmit="return confirm('Throw away this draft?')"><button class="quiet" style="flex:1">Discard</button></form>
+</div>
+
+<script src="/static/camera.js"></script>
+<script>
+document.getElementById('more').addEventListener('click', () => {
+  const rows = document.getElementById('rows'), i = +rows.value;
+  const d = document.createElement('div'); d.className = 'item';
+  d.innerHTML = `<input type="checkbox" name="keep_${i}" class="auto" aria-label="Keep added item">
+    <input type="text" name="name_${i}" maxlength="255" placeholder="Add an item" aria-label="Name">
+    <input type="number" name="qty_${i}" value="1" min="1" inputmode="numeric" aria-label="Quantity">
+    <textarea name="desc_${i}" maxlength="1000" aria-label="Notes" placeholder="Notes"></textarea>
+    <div class="acts"><label class="mini">Close-up<input type="file" accept="image/*" capture="environment" hidden></label>
+      <span class="st"></span><input type="hidden" name="closeups_${i}" value=""></div>`;
+  document.getElementById('items').appendChild(d);
+  rows.value = i + 1; d.querySelector('input[type=text]').focus();
+});
+
+// Retyping a name rewrites that row's notes; a close-up re-reads the row with the new picture.
+const items = document.getElementById('items'), approve = document.querySelector('#f button.primary');
+let busy = 0;
+async function reread(row, file) {
+  const name = row.querySelector('input[type=text]'), desc = row.querySelector('textarea');
+  const st = row.querySelector('.st'), i = name.name.split('_')[1];
+  const body = new FormData();
+  if (name.dataset.edited) body.append('name', name.value.trim());
+  body.append('desc', desc.value);
+  if (file) body.append('closeup', file);
+  busy++; approve.disabled = true; row.classList.add('busy');
+  st.textContent = file ? 'Reading the close-up…' : 'Rewriting the notes…';
+  try {
+    const r = await fetch(`/l/{{ nnn }}/rows/${i}/identify`,
+                          {method: 'POST', body, headers: {Accept: 'application/json'}});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    if (!name.dataset.edited) name.value = j.name;
+    const auto = row.querySelector('input[type=checkbox].auto');
+    if (auto && name.value.trim()) auto.checked = true;   // a close-up named an added row
+    desc.value = j.description;
+    row.classList.remove('low');
+    const flag = row.querySelector('.flag'); if (flag) flag.remove();
+    if (j.closeup) {
+      const ids = row.querySelector('input[type=hidden]');
+      ids.value = ids.value ? ids.value + ',' + j.closeup.id : j.closeup.id;
+      const img = document.createElement('img');
+      img.className = 'crop'; img.alt = 'Close-up'; img.src = j.closeup.url;
+      row.insertBefore(img, row.querySelector('.acts'));
+    }
+    st.textContent = file ? 'Updated from the close-up.' : 'Notes rewritten.';
+  } catch (e) {
+    st.textContent = 'Could not update: ' + e.message;
+  }
+  row.classList.remove('busy');
+  if (!--busy) approve.disabled = false;
+}
+// An empty "add an item" row starts unticked and ticks itself once it has a name. After the
+// box has been tapped by hand it is left alone.
+items.addEventListener('input', e => {
+  if (!e.target.matches('input[type=text]')) return;
+  const keep = e.target.closest('.item').querySelector('input[type=checkbox].auto');
+  if (keep) keep.checked = !!e.target.value.trim();
+});
+items.addEventListener('click', e => {
+  if (e.target.matches('input[type=checkbox].auto')) e.target.classList.remove('auto');
+  const mini = e.target.closest('label.mini');
+  if (mini && Camera.can) {          // the close-up comes from the viewfinder in the page
+    e.preventDefault();
+    const row = mini.closest('.item');
+    Camera.open({title: 'Close-up', onShot: f => reread(row, f)});
+  }
+});
+items.addEventListener('change', e => {
+  const row = e.target.closest('.item');
+  if (!row || !row.querySelector('.acts')) return;
+  if (e.target.matches('input[type=text]')) {
+    e.target.dataset.edited = '1';
+    if (e.target.value.trim()) reread(row);
+  } else if (e.target.matches('input[type=file]') && e.target.files[0]) {
+    reread(row, e.target.files[0]);
+    e.target.value = '';
+  }
+});
+</script>
+{% endblock %}

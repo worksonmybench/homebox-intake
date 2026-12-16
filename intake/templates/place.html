@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Shoot a place without a label{% endblock %}
+{% block body %}
+<h1>Shoot a place without a label</h1>
+<p class="sub">For a workbench or a shelf you don't want a sticker on. It works like a
+  labelled box: shoot what's on it, review the list, approve. Come back here to shoot it
+  again later.</p>
+
+<form class="card" action="/place" method="post">
+  <label for="where">An existing place</label>
+  <select id="where" name="location_id">
+    <option value="">Choose…</option>
+    {% for l in unlabelled %}<option value="{{ l.id }}">{{ l.display_path }}</option>{% endfor %}
+  </select>
+  <h2 style="margin-top:18px">Or a new one</h2>
+  <label for="title">Name</label>
+  <input id="title" name="title" type="text" maxlength="200" placeholder="Lab workbench">
+  <label for="parent" style="margin-top:8px">Inside</label>
+  <select id="parent" name="parent">
+    <option value="">(top level)</option>
+    {% for l in every %}<option value="{{ l.id }}">{{ l.display_path }}</option>{% endfor %}
+  </select>
+  <div class="bar"><div><button class="primary">Start shooting</button></div></div>
+</form>
+{% endblock %}

@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Shoot {{ location.name }}{% endblock %}
+{% block body %}
+<h1>{{ location.name }}</h1>
+<p class="sub">{{ location.display_path }}</p>
+{% if existing %}
+<div class="note warn">This container already has {{ existing }} item{{ "s" if existing != 1 }} in
+  Homebox. New photos add to them; items with a matching name start unticked at review.</div>
+{% endif %}
+<p class="sub">Pull out papers and anything private first: photos go to a cloud vision API.</p>
+
+{% if station %}
+<p class="sub">Overhead: spread the items out so none touch, and keep the mat clear of tape
+  and scraps. Shoot as many rounds as the box needs.</p>
+<form id="shootform" action="/l/{{ nnn }}/shoot" method="post" class="row">
+  <button class="primary" id="shoot">Shoot overhead</button>
+</form>
+{% endif %}
+<div class="row">
+  <label class="btn{{ "" if station else " primary" }}" for="cam">Take photo</label>
+  <label class="btn" for="pick">From gallery</label>
+</div>
+<form id="fallback" action="/l/{{ nnn }}/photos" method="post" enctype="multipart/form-data">
+  <input id="cam" name="files" type="file" accept="image/*" capture="environment" hidden>
+  <input id="pick" name="files" type="file" accept="image/*" multiple hidden>
+  <noscript><p><button>Upload</button></p></noscript>
+</form>
+
+<h2><span id="count">{{ photos|length }}</span> photo<span id="plural">{{ "" if photos|length == 1 else "s" }}</span></h2>
+<div class="thumbs" id="thumbs">
+  {% for p in photos %}
+  <div class="thumb" data-id="{{ p.id }}"><img src="/photos/{{ p.id }}" alt="">
+    <button type="button" class="rm" aria-label="Remove photo">✕</button></div>
+  {% endfor %}
+</div>
+<div id="msg"></div>
+
+<div class="bar"><div>
+  <form action="/l/{{ nnn }}/done" method="post" style="flex:1;display:flex">
+    <button class="primary" id="done" {{ "disabled" if not photos }}>Done shooting</button>
+  </form>
+</div></div>
+
+<script src="/static/camera.js"></script>
+<script>
+const nnn = {{ nnn|tojson }}, maxBytes = {{ max_mb }} * 1024 * 1024;
+const thumbs = document.getElementById('thumbs'), done = document.getElementById('done');
+const msg = document.getElementById('msg');
+let inFlight = 0;
+
+function refresh() {
+  const n = thumbs.querySelectorAll('.thumb[data-id]').length;
+  document.getElementById('count').textContent = n;
+  document.getElementById('plural').textContent = n === 1 ? '' : 's';
+  done.disabled = n === 0 || inFlight > 0;
+  done.textContent = inFlight > 0 ? 'Uploading…' : 'Done shooting';
+}
+function complain(text) {
+  const d = document.createElement('div');
+  d.className = 'note bad'; d.textContent = text; msg.replaceChildren(d);
+}
+function removeButton(tile) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'rm'; b.textContent = '✕';
+  b.setAttribute('aria-label', 'Remove photo');
+  tile.appendChild(b);
+}
+function upload(file) {
+  const tile = document.createElement('div');
+  tile.className = 'thumb';
+  const img = document.createElement('img');
+  img.src = URL.createObjectURL(file); img.alt = '';
+  const bar = document.createElement('progress');
+  bar.max = 1; bar.value = 0;
+  tile.append(img, bar); thumbs.appendChild(tile);
+  if (file.size > maxBytes) {
+    tile.classList.add('failed'); bar.remove();
+    complain(file.name + ' is over {{ max_mb }} MB.'); return;
+  }
+  const body = new FormData(); body.append('files', file, file.name);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/l/' + nnn + '/photos');
+  xhr.setRequestHeader('Accept', 'application/json');
+  xhr.upload.onprogress = e => { if (e.lengthComputable) bar.value = e.loaded / e.total; };
+  const finish = () => { inFlight--; refresh(); };
+  xhr.onload = () => {
+    bar.remove();
+    if (xhr.status === 200) {
+      tile.dataset.id = JSON.parse(xhr.responseText).photos[0].id;
+      removeButton(tile);
+    } else {
+      tile.classList.add('failed');
+      let why = 'Upload failed (' + xhr.status + ').';
+      try { why = JSON.parse(xhr.responseText).error || why; } catch (e) {}
+      complain(why);
+    }
+    finish();
+  };
+  xhr.onerror = () => { bar.remove(); tile.classList.add('failed');
+    complain('Upload failed: no connection. Tap the photo button to try again.'); finish(); };
+  inFlight++; refresh(); xhr.send(body);
+}
+const shootForm = document.getElementById('shootform');
+if (shootForm) shootForm.addEventListener('submit', async e => {
+  e.preventDefault(); msg.replaceChildren();
+  const b = document.getElementById('shoot');
+  b.disabled = true; b.textContent = 'Shooting…'; inFlight++; refresh();
+  try {
+    const r = await fetch('/l/' + nnn + '/shoot',
+                          {method: 'POST', headers: {Accept: 'application/json'}});
+    const body = await r.json().catch(() => ({}));
+    if (r.ok) {
+      const tile = document.createElement('div'); tile.className = 'thumb';
+      tile.dataset.id = body.photos[0].id;
+      const img = document.createElement('img'); img.src = body.photos[0].url; img.alt = '';
+      tile.appendChild(img); removeButton(tile); thumbs.appendChild(tile);
+      if (body.markers < body.markers_expected) {
+        const d = document.createElement('div'); d.className = 'note warn';
+        d.textContent = body.markers === 0
+          ? 'None of the mat\'s markers are in that shot, so items can\'t be outlined. Check the camera is pointing at the mat.'
+          : (() => {
+              const gone = body.markers_missing || [];
+              const which = gone.length === 1 ? `The ${gone[0]} marker isn't`
+                : `The ${gone.slice(0, -1).join(', ')} and ${gone[gone.length - 1]} markers aren't`;
+              return `${which} visible in that shot. If something is lying on ${gone.length === 1 ? 'it' : 'them'}, move it and shoot again. If nothing is, the camera or the mat has moved: items near ${gone.length === 1 ? 'that corner' : 'those corners'} may be cut off, and sizes will be less exact.`;
+            })();
+        msg.replaceChildren(d);
+      }
+    } else complain(body.error || 'Overhead shot failed (' + r.status + ').');
+  } catch (err) { complain('Overhead shot failed: no connection.'); }
+  inFlight--; b.disabled = false; b.textContent = 'Shoot overhead'; refresh();
+});
+// On the secure address "Take photo" is a viewfinder in the page: one tap per photo, no
+// trip to the camera app, nothing saved on the phone. Elsewhere it is the file input.
+function viewfinder() {
+  Camera.open({title: {{ location.name|tojson }}, multi: true,
+               onShot: f => { msg.replaceChildren(); upload(f); }});
+}
+if (Camera.can) {
+  document.querySelector('label[for=cam]').addEventListener('click', e => {
+    e.preventDefault(); viewfinder(); });
+  if (new URLSearchParams(location.search).get('cam')) viewfinder();
+}
+for (const id of ['cam', 'pick']) {
+  document.getElementById(id).addEventListener('change', e => {
+    msg.replaceChildren();
+    for (const f of e.target.files) upload(f);
+    e.target.value = '';
+  });
+}
+thumbs.addEventListener('click', async e => {
+  const b = e.target.closest('.rm'); if (!b) return;
+  const tile = b.closest('.thumb');
+  const r = await fetch('/l/' + nnn + '/photos/' + tile.dataset.id + '/delete',
+                        {method: 'POST', headers: {Accept: 'application/json'}});
+  if (r.ok) { tile.remove(); refresh(); } else complain('Could not remove that photo.');
+});
+</script>
+{% endblock %}
