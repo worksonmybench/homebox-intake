@@ -46,6 +46,7 @@ class Item:
     name: str
     quantity: float
     description: str = ""
+    image_id: str = ""  # its main photo, an attachment id
 
 
 def clip(text: str, limit: int) -> str:
@@ -121,12 +122,24 @@ class Homebox:
         data = self._request("GET", "/entities", params={"parentIds": location_id})
         return [
             Item(id=i["id"], name=i["name"], quantity=i.get("quantity") or 0,
-                 description=i.get("description") or "")
+                 description=i.get("description") or "", image_id=i.get("imageId") or "")
             for i in data.get("items") or []
         ]
 
     def location_url(self, location_id: str) -> str:
         return f"{self.public_url}/location/{location_id}"
+
+    def photo(self, entity_id: str, attachment_id: str) -> tuple[bytes, str]:
+        """An attachment's bytes and media type. Homebox wants a login for its own photo
+        URLs, so intake's pages get item pictures through here."""
+        path = f"/entities/{entity_id}/attachments/{attachment_id}"
+        try:
+            r = self._http.get(path)
+        except httpx.HTTPError as e:
+            raise HomeboxError(f"Homebox unreachable: {e}") from e
+        if r.status_code >= 400:
+            raise HomeboxError(f"Homebox GET {path} → {r.status_code}")
+        return r.content, r.headers.get("content-type", "image/jpeg")
 
     # --- writes --------------------------------------------------------------------
 
@@ -147,6 +160,12 @@ class Homebox:
         data = self._request("POST", "/entities", json=body)
         return Item(id=data["id"], name=data["name"], quantity=data.get("quantity") or 0,
                     description=data.get("description") or "")
+
+    def move_item(self, item_id: str, location_id: str) -> None:
+        """Put an item under another location. A PATCH with only the parent leaves its
+        quantity, description, tags and photos as they were (checked on v0.27.1)."""
+        self._request("PATCH", f"/entities/{item_id}",
+                      json={"id": item_id, "parentId": location_id})
 
     def ensure_tag(self, name: str) -> str:
         for tag in self._request("GET", "/tags") or []:

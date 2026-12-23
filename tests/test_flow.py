@@ -64,7 +64,7 @@ def test_scan_page_opens_a_container_with_the_camera_ready(client, hb, box):
     assert client.get("/static/camera.js").status_code == 200
     assert client.get("/l/017?cam=1").headers["location"] == "/l/017/capture?cam=1"
     hb.create_item("Pin vise", box.id)
-    assert "homebox" in client.get("/l/017").headers["location"]             # a plain scan: look
+    assert "Take out" in client.get("/l/017").text                           # a plain scan: look
     assert client.get("/l/017?cam=1").headers["location"] == "/l/017/capture?cam=1"   # shoot
     r = client.post("/l/018/create", data={"kind": "B", "title": "", "parent": "", "cam": "1"})
     assert r.headers["location"] == "/l/018/capture?cam=1"
@@ -89,7 +89,9 @@ def test_scan_routes_by_state(client, hb, box):
     assert client.get("/l/17").headers["location"] == "/l/17/capture"  # unpadded works too
     hb.create_item("Hammer", box.id)
     r = client.get("/l/017")
-    assert r.status_code == 302 and r.headers["location"] == f"http://homebox.test/location/{box.id}"
+    # A container with items shows its own page, which links on to Homebox.
+    assert r.status_code == 200 and "Hammer" in r.text
+    assert f"http://homebox.test/location/{box.id}" in r.text
     assert client.get("/l/abc").status_code == 422
 
 
@@ -153,8 +155,8 @@ def test_full_flow(client, app, hb, vision, box):
     assert photos[0][0].startswith("B017-") and photos[0][0].endswith("-1.jpg")
     assert photos[0][1] == jpeg()  # the original, not the downsized copy
 
-    # Job is finished: the label now leads to Homebox.
-    assert client.get("/l/017").status_code == 302
+    # Job is finished: the label now shows the container's page.
+    assert client.get("/l/017").status_code == 200
     assert client.post("/l/017/approve", data=form([(True, "Again", 1, "")])).status_code == 303
     assert len(hb.items_in(box.id)) == 2
 

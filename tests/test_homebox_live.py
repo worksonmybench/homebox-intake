@@ -54,6 +54,19 @@ def test_round_trip(hb):
     hb.attach_photo(box.id, f"B{n}-1.jpg", jpeg(), primary=True)
     assert hb.has_photo(box.id) is True
 
+    # Checking an item out and back: only its location changes.
+    hb.attach_photo(item.id, "item.jpg", jpeg(), primary=True)
+    (shown,) = [i for i in hb.items_in(box.id) if i.id == item.id]
+    data, mime = hb.photo(item.id, shown.image_id)
+    assert mime == "image/jpeg" and data[:2] == b"\xff\xd8"
+    hb.move_item(item.id, parent.id)
+    assert item.id not in {i.id for i in hb.items_in(box.id)}
+    (moved,) = hb.items_in(parent.id)
+    assert (moved.name, moved.quantity, moved.image_id) == ("Pin vise", 2, shown.image_id)
+    assert moved.description.endswith("pin vice")
+    hb.move_item(item.id, box.id)
+    assert item.id in {i.id for i in hb.items_in(box.id)}
+
 
 def test_bad_key_is_a_clear_error():
     bad = Homebox(URL, "hb_not_a_real_key")

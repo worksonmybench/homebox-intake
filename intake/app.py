@@ -25,7 +25,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, PlainTe
 from fastapi.concurrency import run_in_threadpool
 from fastapi.templating import Jinja2Templates
 
-from . import config, labels, segment
+from . import checkout, config, labels, segment
 from .db import DB, PLACE_BASE
 from .homebox import DESCRIPTION_MAX, Homebox, HomeboxError, Location, clip
 from .station import Station, StationError
@@ -91,7 +91,8 @@ def started(job) -> bool:
 
 def create_app(settings: config.Settings | None = None, homebox: Homebox | None = None,
                vision: Vision | None = None, start_worker: bool = True,
-               station: Station | None = None) -> FastAPI:
+               station: Station | None = None,
+               notify: checkout.Notify | None = None) -> FastAPI:
     settings = settings or config.load()
     if station is None and settings.station_url:
         station = Station(settings.station_url)
@@ -103,16 +104,22 @@ def create_app(settings: config.Settings | None = None, homebox: Homebox | None 
                                  else None)
     reader = vision or ClaudeVision(settings.vision_model, settings.vision_effort)
     worker = Worker(db, store, reader, layout=layout)
+    if notify is None and settings.nag_webhook:
+        notify = checkout.webhook(settings.nag_webhook)
+    nagger = checkout.Nagger(db, settings, notify)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if start_worker:
             worker.start()
+            nagger.start()
         yield
         worker.stop()
+        nagger.stop()
 
     app = FastAPI(title="homebox-intake", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.db, app.state.store, app.state.worker = db, store, worker
+    app.state.nagger = nagger
 
     def page(request: Request, name: str, status_code: int = 200, **ctx) -> HTMLResponse:
         return TEMPLATES.TemplateResponse(request, name, ctx, status_code=status_code)
@@ -186,12 +193,14 @@ def create_app(settings: config.Settings | None = None, homebox: Homebox | None 
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request):
-        return page(request, "index.html", jobs=db.pending(), pad=labels.pad)
+        return page(request, "index.html", jobs=db.pending(), pad=labels.pad,
+                    out=db.checkouts())
 
     @app.get("/scan", response_class=HTMLResponse)
-    def scan_page(request: Request):
-        """A viewfinder that reads a label's QR code and opens that container."""
-        return page(request, "scan.html")
+    def scan_page(request: Request, look: Annotated[str, Query(pattern="^1?$")] = ""):
+        """A viewfinder that reads a label's QR code and opens that container: ready to
+        shoot, or with `look=1` on its page, to take things out or put them back."""
+        return page(request, "scan.html", look=bool(look))
 
     @app.get("/go")
     def go_to(n: Annotated[str, Query(pattern=r"^\s*[BDSbds]?\d{1,6}\s*$")]):
@@ -343,6 +352,8 @@ def create_app(settings: config.Settings | None = None, homebox: Homebox | None 
             raise HTTPException(400, "Pick a place, or name a new one.")
         return go(f"/l/{db.place_number(location_id)}/capture")
 
+    box_page = checkout.add_routes(app, settings, db, hb, page, go, need)
+
     # --- the label URL --------------------------------------------------------------
 
     @app.get("/l/{nnn}")
@@ -360,8 +371,8 @@ def create_app(settings: config.Settings | None = None, homebox: Homebox | None 
         if loc is None:
             return page(request, "create.html", nnn=labels.pad(number), kinds=labels.KINDS,
                         locations=[l for l in hb.locations() if not l.label], cam=cam)
-        if not cam and hb.items_in(loc.id):
-            return RedirectResponse(hb.location_url(loc.id), status_code=302)
+        if not cam and (hb.items_in(loc.id) or db.out_items(home_id=loc.id)):
+            return box_page(request, labels.pad(number), loc)
         return go(f"/l/{nnn}/capture{opened}")
 
     @app.post("/l/{nnn}/create")

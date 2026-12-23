@@ -31,6 +31,7 @@ class FakeHomebox:
         self.tags: dict[str, str] = {}
         self.photos: dict[str, list[tuple[str, bytes, bool, str]]] = {}
         self.fail_on_item: str | None = None
+        self.fail_moves = False
 
     def locations(self):
         return list(self.locs.values())
@@ -61,6 +62,29 @@ class FakeHomebox:
         self.items.setdefault(location_id, []).append(item)
         self.item_tags[item.id] = tag_ids or []
         return item
+
+    def move_item(self, item_id, location_id):
+        if self.fail_moves:
+            raise HomeboxError("boom")
+        if location_id not in self.locs:
+            raise HomeboxError("no such location")
+        for held in self.items.values():
+            for item in list(held):
+                if item.id == item_id:
+                    held.remove(item)
+                    self.items.setdefault(location_id, []).append(item)
+                    return
+        raise HomeboxError("no such item")
+
+    def where(self, item_id):
+        """The name of the location an item is in."""
+        return next(self.locs[loc].name for loc, held in self.items.items()
+                    if any(i.id == item_id for i in held))
+
+    def photo(self, entity_id, attachment_id):
+        if attachment_id != "aaaaaaaa-0000":
+            raise HomeboxError("no such attachment")
+        return b"JPEG", "image/jpeg"
 
     def ensure_tag(self, name):
         return self.tags.setdefault(name, f"tag-{name}")

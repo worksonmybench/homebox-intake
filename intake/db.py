@@ -43,14 +43,45 @@ CREATE TABLE IF NOT EXISTS places (
     number      INTEGER PRIMARY KEY,
     location_id TEXT NOT NULL UNIQUE
 );
+-- Things taken out of their containers for a while. A checkout is one armful (a trip bag):
+-- one due time and one reminder, however many containers its items came from.
+-- open (a basket still being filled) → out → returned.
+CREATE TABLE IF NOT EXISTS checkouts (
+    id            INTEGER PRIMARY KEY,
+    title         TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,   -- last item added: an untouched basket closes itself
+    due_at        TEXT,            -- when it should be back; "later" moves it
+    nag_at        TEXT,            -- when the next reminder goes out
+    nagged        INTEGER NOT NULL DEFAULT 0,  -- a reminder may still be showing on the phone
+    clear_pending INTEGER NOT NULL DEFAULT 0   -- that reminder is to be taken down
+);
+CREATE TABLE IF NOT EXISTS checkout_items (
+    id          INTEGER PRIMARY KEY,
+    checkout_id INTEGER NOT NULL REFERENCES checkouts(id),
+    item_id     TEXT NOT NULL,     -- Homebox ids and names, as they were when taken
+    item_name   TEXT NOT NULL,
+    image_id    TEXT NOT NULL DEFAULT '',
+    home_id     TEXT NOT NULL,     -- Homebox forgets where an item was; this is where
+    home_name   TEXT NOT NULL,
+    taken_at    TEXT NOT NULL,
+    returned_at TEXT,
+    returned_to TEXT
+);
+CREATE INDEX IF NOT EXISTS checkout_items_out ON checkout_items(returned_at, home_id);
 """
 
 # Numbers from here up are never printed on a label.
 PLACE_BASE = 900001
 
 
+def stamp(t: datetime) -> str:
+    return t.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return stamp(datetime.now(timezone.utc))
 
 
 class DB:
@@ -182,3 +213,121 @@ class DB:
     def delete_photo(self, photo_id: int) -> None:
         with self.conn() as c:
             c.execute("DELETE FROM photos WHERE id=?", (photo_id,))
+
+    # --- checkouts -----------------------------------------------------------------
+    #
+    # Times are passed in by the caller (already stamped), so tests can move the clock.
+
+    def checkout(self, checkout_id: int) -> sqlite3.Row | None:
+        with self.conn() as c:
+            return c.execute("SELECT * FROM checkouts WHERE id=?", (checkout_id,)).fetchone()
+
+    def new_checkout(self) -> int:
+        t = now()
+        with self.conn() as c:
+            return c.execute("INSERT INTO checkouts (status, created_at, updated_at) "
+                             "VALUES ('open',?,?)", (t, t)).lastrowid
+
+    def take(self, checkout_id: int, item_id: str, item_name: str, image_id: str,
+             home_id: str, home_name: str) -> int:
+        t = now()
+        with self.conn() as c:
+            c.execute("UPDATE checkouts SET updated_at=? WHERE id=?", (t, checkout_id))
+            return c.execute(
+                "INSERT INTO checkout_items (checkout_id, item_id, item_name, image_id, "
+                "home_id, home_name, taken_at) VALUES (?,?,?,?,?,?,?)",
+                (checkout_id, item_id, item_name, image_id, home_id, home_name, t)).lastrowid
+
+    def untake(self, row_id: int) -> None:
+        """Forget a take that never reached Homebox, and its basket if that was all it held."""
+        with self.conn() as c:
+            c.execute("DELETE FROM checkout_items WHERE id=?", (row_id,))
+            c.execute("DELETE FROM checkouts WHERE status='open' AND id NOT IN "
+                      "(SELECT checkout_id FROM checkout_items)")
+
+    def out_item(self, row_id: int) -> sqlite3.Row | None:
+        with self.conn() as c:
+            return c.execute("SELECT * FROM checkout_items WHERE id=?", (row_id,)).fetchone()
+
+    def out_items(self, checkout_id: int | None = None, home_id: str | None = None,
+                  item_id: str | None = None) -> list[sqlite3.Row]:
+        """Items not back yet, each with its checkout's title, status and due time."""
+        sql = ("SELECT i.*, k.title, k.status, k.due_at FROM checkout_items i "
+               "JOIN checkouts k ON k.id=i.checkout_id WHERE i.returned_at IS NULL")
+        args: list = []
+        for column, value in (("i.checkout_id", checkout_id), ("i.home_id", home_id),
+                              ("i.item_id", item_id)):
+            if value is not None:
+                sql += f" AND {column}=?"
+                args.append(value)
+        with self.conn() as c:
+            return c.execute(sql + " ORDER BY i.home_name, i.item_name", args).fetchall()
+
+    def back_items(self, checkout_id: int) -> list[sqlite3.Row]:
+        with self.conn() as c:
+            return c.execute("SELECT * FROM checkout_items WHERE checkout_id=? AND "
+                             "returned_at IS NOT NULL ORDER BY returned_at", (checkout_id,)).fetchall()
+
+    def return_item(self, row_id: int, to_name: str) -> None:
+        """Mark one item back. The last one closes its checkout and takes the reminder down."""
+        with self.conn() as c:
+            row = c.execute("SELECT checkout_id FROM checkout_items WHERE id=? AND "
+                            "returned_at IS NULL", (row_id,)).fetchone()
+            if row is None:
+                return
+            c.execute("UPDATE checkout_items SET returned_at=?, returned_to=? WHERE id=?",
+                      (now(), to_name, row_id))
+            left = c.execute("SELECT COUNT(*) AS n FROM checkout_items WHERE checkout_id=? "
+                             "AND returned_at IS NULL", (row["checkout_id"],)).fetchone()["n"]
+            if left == 0:
+                c.execute("UPDATE checkouts SET status='returned', clear_pending=nagged, "
+                          "nagged=0 WHERE id=?", (row["checkout_id"],))
+
+    def close_basket(self, checkout_id: int, title: str, due_at: str) -> bool:
+        """A basket becomes a checkout with a due time. False if it was not an open basket."""
+        with self.conn() as c:
+            return c.execute("UPDATE checkouts SET status='out', title=?, due_at=?, nag_at=? "
+                             "WHERE id=? AND status='open'",
+                             (title, due_at, due_at, checkout_id)).rowcount == 1
+
+    def retitle(self, checkout_id: int, title: str) -> None:
+        with self.conn() as c:
+            c.execute("UPDATE checkouts SET title=? WHERE id=?", (title, checkout_id))
+
+    def snooze(self, checkout_id: int, until: str) -> bool:
+        with self.conn() as c:
+            return c.execute("UPDATE checkouts SET due_at=?, nag_at=?, clear_pending=nagged, "
+                             "nagged=0 WHERE id=? AND status='out'",
+                             (until, until, checkout_id)).rowcount == 1
+
+    def checkouts(self) -> list[sqlite3.Row]:
+        """Baskets and checkouts with something still out, soonest due first."""
+        with self.conn() as c:
+            return c.execute(
+                "SELECT k.*, COUNT(i.id) AS left FROM checkouts k JOIN checkout_items i "
+                "ON i.checkout_id=k.id AND i.returned_at IS NULL "
+                "WHERE k.status IN ('open','out') GROUP BY k.id "
+                "ORDER BY k.status='open' DESC, k.due_at").fetchall()
+
+    def stale_baskets(self, before: str) -> list[sqlite3.Row]:
+        with self.conn() as c:
+            return c.execute("SELECT * FROM checkouts WHERE status='open' AND updated_at<?",
+                             (before,)).fetchall()
+
+    def due(self, at: str) -> list[sqlite3.Row]:
+        with self.conn() as c:
+            return c.execute("SELECT * FROM checkouts WHERE status='out' AND nag_at<=? "
+                             "ORDER BY nag_at", (at,)).fetchall()
+
+    def nagged(self, checkout_id: int, next_at: str) -> None:
+        with self.conn() as c:
+            c.execute("UPDATE checkouts SET nagged=1, clear_pending=0, nag_at=? WHERE id=?",
+                      (next_at, checkout_id))
+
+    def to_clear(self) -> list[sqlite3.Row]:
+        with self.conn() as c:
+            return c.execute("SELECT * FROM checkouts WHERE clear_pending=1").fetchall()
+
+    def cleared(self, checkout_id: int) -> None:
+        with self.conn() as c:
+            c.execute("UPDATE checkouts SET clear_pending=0 WHERE id=?", (checkout_id,))
