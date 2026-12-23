@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Checked out{% endblock %}
+{% block body %}
+<h1>Checked out</h1>
+{% if not checkouts %}
+<p class="sub">Everything is in its box.</p>
+{% endif %}
+{% for k in checkouts %}
+<a class="card" href="/out/{{ k.id }}" style="display:block;text-decoration:none;color:inherit">
+  <strong>{{ k.title or ("Still being taken" if k.status == "open" else "Checkout") }}</strong>
+  <span class="sub">· {{ k.left }} item{{ "s" if k.left != 1 }}</span>
+  <div class="{{ "overdue" if k.due_at and k.due_at <= now else "sub" }}">
+    {% if k.status == "open" %}Not finished: tap to say how long
+    {% elif k.due_at <= now %}Overdue since {{ when(k.due_at) }}
+    {% else %}Due {{ when(k.due_at) }}{% endif %}
+  </div>
+  <div class="sub">{{ items[k.id]|map(attribute="item_name")|join(", ") }}</div>
+</a>
+{% endfor %}
+<div class="row">
+  <a class="btn primary" href="/scan?look=1">Take out or put back</a>
+  <a class="btn" href="/">Home</a>
+</div>
+{% endblock %}

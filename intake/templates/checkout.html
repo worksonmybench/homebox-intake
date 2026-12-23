@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_thing.html" import thing %}
+{% block title %}{{ k.title or "Checkout" }}{% endblock %}
+{% block body %}
+<h1>{{ k.title or ("Taking out" if k.status == "open" else "Checkout") }}</h1>
+{% if k.status == "returned" %}
+<p class="sub">Everything is back.</p>
+{% elif k.status == "open" %}
+<p class="sub">{{ left }} item{{ "s" if left != 1 }} so far. Scan another container to add more, or finish below.</p>
+{% else %}
+<p class="{{ "overdue" if overdue else "sub" }}">{{ left }} item{{ "s" if left != 1 }} out ·
+  {{ "overdue since" if overdue else "due" }} {{ when(k.due_at) }}</p>
+{% endif %}
+
+{% if k.status == "open" %}
+<form class="card" action="/out/{{ k.id }}/done" method="post">
+  <label>How long?</label>
+  <div class="choices">
+    <label><input type="radio" name="length" value="2h"> 2 hours</label>
+    <label><input type="radio" name="length" value="tonight"> Tonight</label>
+    <label><input type="radio" name="length" value="1d" checked> 1 day</label>
+    <label><input type="radio" name="length" value="3d"> 3 days</label>
+    <label><input type="radio" name="length" value="1w"> 1 week</label>
+    <label><input type="radio" name="length" value="custom" id="custom"> Other</label>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <input type="number" name="number" min="0" step="any" placeholder="how many" aria-label="How many"
+           onfocus="document.getElementById('custom').checked = true">
+    <select name="unit" aria-label="Unit"><option value="days">days</option><option value="hours">hours</option></select>
+  </div>
+  <label for="title">What for? (optional)</label>
+  <input id="title" name="title" type="text" maxlength="80" placeholder="Trip bag">
+  <div class="row" style="margin-top:12px">
+    <button class="primary">Done</button>
+    <a class="btn" href="/scan?look=1">Scan another container</a>
+  </div>
+</form>
+{% elif adding %}
+<form action="/out/{{ k.id }}/done" method="post" class="row">
+  <button class="primary">Finished adding</button>
+  <a class="btn" href="/scan?look=1">Scan another container</a>
+</form>
+{% endif %}
+
+{% for home, rows in homes.items() %}
+<h2>{{ home }}</h2>
+<div class="card items">
+  {% for r in rows %}
+  {% call thing(r.item_id, r.image_id, r.item_name) %}
+  <form action="/out/items/{{ r.id }}/back" method="post">
+    <input type="hidden" name="next" value="/out/{{ k.id }}">
+    <button class="primary">Put back</button>
+  </form>
+  {% endcall %}
+  {% endfor %}
+</div>
+{% endfor %}
+{% if homes %}
+<p class="sub">Going into a different container? Scan that container and use "Put something
+  from another container in here".</p>
+{% endif %}
+
+{% if k.status == "out" %}
+<h2>Not yet</h2>
+<div class="row">
+  <form action="/out/{{ k.id }}/later" method="post"><input type="hidden" name="hours" value="24">
+    <button style="width:100%">Later: 1 day</button></form>
+  <form action="/out/{{ k.id }}/later" method="post"><input type="hidden" name="hours" value="168">
+    <button style="width:100%">Later: 1 week</button></form>
+</div>
+<form action="/out/{{ k.id }}/later" method="post" class="row" style="margin-top:8px">
+  <input type="number" name="hours" min="0.25" step="any" placeholder="hours from now" aria-label="Hours from now" required>
+  <button>Remind me then</button>
+</form>
+{% if not adding %}
+<form action="/out/{{ k.id }}/add" method="post" class="row" style="margin-top:8px">
+  <button>Add more items to this checkout</button>
+</form>
+{% endif %}
+<form action="/out/{{ k.id }}/title" method="post" class="row" style="margin-top:8px">
+  <input type="text" name="title" maxlength="80" value="{{ k.title }}" placeholder="What for?" aria-label="What for?">
+  <button class="quiet">Rename</button>
+</form>
+{% endif %}
+
+{% if back %}
+<h2>Back already</h2>
+<ul class="plain sub">
+  {% for r in back %}<li>{{ r.item_name }} → {{ r.returned_to }}</li>{% endfor %}
+</ul>
+{% endif %}
+<div class="row" style="margin-top:20px">
+  <a class="btn" href="/out">Everything that's out</a>
+  <a class="btn" href="/">Home</a>
+</div>
+{% endblock %}

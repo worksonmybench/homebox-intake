@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_thing.html" import thing %}
+{% block title %}{{ location.name }}{% endblock %}
+{% block body %}
+{% if basket %}
+<div class="basket">
+  <span>{% if basket.adding %}Adding to {{ basket.title or "a checkout" }}{% else %}Taking out{% endif %}:
+    {{ basket.count }} item{{ "s" if basket.count != 1 }}</span>
+  <a class="btn" href="/out/{{ basket.id }}">Done</a>
+</div>
+{% endif %}
+<h1>{{ location.name }}</h1>
+<p class="sub">{{ location.display_path }}</p>
+
+{% if mine %}
+<h2>Out of this container</h2>
+<div class="card items">
+  {% for r in mine %}
+  {% call thing(r.item_id, r.image_id, r.item_name,
+                (r.title or "Checked out") ~ (" · due " ~ when(r.due_at) if r.due_at else " · still being taken")) %}
+  <form action="/out/items/{{ r.id }}/back" method="post">
+    <input type="hidden" name="next" value="/l/{{ nnn }}">
+    <button class="primary">Put back</button>
+  </form>
+  {% endcall %}
+  {% endfor %}
+</div>
+{% endif %}
+
+<h2>In this container</h2>
+{% if items %}
+<div class="card items">
+  {% for i in items %}
+  {% call thing(i.id, i.image_id, i.name, "× %g"|format(i.quantity) if i.quantity > 1 else "") %}
+  <form action="/l/{{ nnn }}/take" method="post">
+    <input type="hidden" name="item_id" value="{{ i.id }}">
+    <button>Take out</button>
+  </form>
+  {% endcall %}
+  {% endfor %}
+</div>
+{% else %}
+<p class="sub">Nothing in it right now.</p>
+{% endif %}
+
+{% if elsewhere %}
+<details>
+  <summary class="sub">Put something from another container in here instead</summary>
+  <p class="sub">This container becomes the item's home.</p>
+  <div class="card items">
+    {% for r in elsewhere %}
+    {% call thing(r.item_id, r.image_id, r.item_name, "from " ~ short(r.home_name)) %}
+    <form action="/out/items/{{ r.id }}/back" method="post">
+      <input type="hidden" name="to" value="{{ nnn }}">
+      <input type="hidden" name="next" value="/l/{{ nnn }}">
+      <button>Put here</button>
+    </form>
+    {% endcall %}
+    {% endfor %}
+  </div>
+</details>
+{% endif %}
+
+<div class="row" style="margin-top:20px">
+  <a class="btn" href="{{ homebox_url }}">Open in Homebox</a>
+  <a class="btn" href="/l/{{ nnn }}/capture">Shoot more items</a>
+  <a class="btn" href="/scan?look=1">Scan another</a>
+</div>
+{% endblock %}

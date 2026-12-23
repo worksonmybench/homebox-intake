@@ -2,8 +2,8 @@
 {% block title %}Scan a label{% endblock %}
 {% block body %}
 <h1>Scan a label</h1>
-<p class="sub">Point the camera at a label's QR code. Its container opens with the camera
-  ready to shoot.</p>
+<p class="sub">Point the camera at a label's QR code. {% if look %}Its container opens, to take
+  things out or put them back.{% else %}Its container opens with the camera ready to shoot.{% endif %}</p>
 <div class="note warn" id="why" hidden>The camera only works on this page at the secure
   (https) address. Scan the label with the phone's own camera instead, or type its number on
   the <a href="/">home page</a>.</div>
@@ -19,7 +19,7 @@ function scan() {
     const m = /\/l\/(\d{1,6})(?:$|[\/?#])/.exec(text);
     if (!m) { say('That code is not an inventory label.'); return false; }
     say('Label ' + m[1] + '…');
-    location.href = '/l/' + m[1] + '?cam=1';
+    location.href = '/l/' + m[1]{% if not look %} + '?cam=1'{% endif %};
     return true;
   }});
 }

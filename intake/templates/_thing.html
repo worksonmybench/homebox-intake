@@ -1,0 +1,9 @@
+{# One item with its picture. `item_id`, `image_id`, `name`, `sub` are set by the caller. #}
+{% macro thing(item_id, image_id, name, sub="") %}
+<div class="thing">
+  {% if image_id %}<img src="/hb/photo/{{ item_id }}/{{ image_id }}" alt="" loading="lazy">
+  {% else %}<span class="nopic"></span>{% endif %}
+  <div class="what">{{ name }}{% if sub %}<div class="sub">{{ sub }}</div>{% endif %}</div>
+  {{ caller() }}
+</div>
+{% endmacro %}

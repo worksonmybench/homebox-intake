@@ -12,11 +12,19 @@
 </form>
 <div class="row">
   <a class="btn primary" href="/scan">Scan a label and shoot</a>
+  <a class="btn primary" href="/scan?look=1">Take out or put back</a>
 </div>
 <div class="row">
   <a class="btn" href="/place">Shoot a shelf or bench without a label</a>
   <a class="btn" href="/item">Add one item without a label</a>
 </div>
+<h2>Checked out</h2>
+{% if out %}
+<p><a href="/out">{{ out|sum(attribute="left") }} thing{{ "s" if out|sum(attribute="left") != 1 }} out</a>
+  <span class="sub">in {{ out|length }} checkout{{ "s" if out|length != 1 }}</span></p>
+{% else %}
+<p class="sub">Everything is in its box.</p>
+{% endif %}
 <h2>In progress</h2>
 {% if jobs %}
 <div class="card">
